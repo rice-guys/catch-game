@@ -1,17 +1,18 @@
 const canvas = document.querySelector("#game");
 const ctx = canvas.getContext("2d");   // the "paintbrush"
 
-const player = { x: 280, y: canvas.height - 5, width: 80, height: 5, speed: 4 };
+const player = { x: 280, y: canvas.height - 5, width: 80, height: 5, speed: 960};
 const keys = {};   // remembers which keys are held down
 const blockSize = 10;
 
 let blocks = [];
-let frames = 0;
+let elapsed = 0;
 let poisoned = false;
 let score = 0;
 let misses = 0;
 let gameOver = false;
-let allTimeHigh = localStorage.getItem("highScore");
+let allTimeHigh = Number(localStorage.getItem("highScore"));
+let spawnTimer = 0;
 
 document.addEventListener("keydown", (event) => {
   keys[event.key] = true;
@@ -21,9 +22,9 @@ document.addEventListener("keyup", (event) => {
   keys[event.key] = false;
 });
 
-function spawnBlock(frames) {
+function spawnBlock(elapsed) {
   poisoned = Math.random() < 0.2;
-  blocks.push({ x: Math.random() * (canvas.width - blockSize), y: 0, size: blockSize, speed: 0.5 + .1 * Math.trunc(frames / 2400), poisoned: poisoned}); // i found this when i looked something up a while ago, i didn't cheat!
+  blocks.push({ x: Math.random() * (canvas.width - blockSize), y: 0, size: blockSize, speed: 120 + 24 * Math.trunc(elapsed / 10), poisoned: poisoned});
 }
 
 function isTouching(player, block) {
@@ -35,17 +36,17 @@ function isTouching(player, block) {
         return false;
 }
 
-function update() {
+function update(dt) {
   if (!gameOver) {
     if (keys["ArrowRight"] && player.x + player.width < canvas. width) {
-      player.x += player.speed;
+      player.x += player.speed * dt;
     }
     if (keys["ArrowLeft"] && player.x > 0) {
-      player.x -= player.speed;
+      player.x -= player.speed * dt;
     }
 
     for (const block of blocks) {
-      block.y += block.speed;
+      block.y += block.speed * dt;
 
       if (block.poisoned && isTouching(player, block)) {
           score -= 1;
@@ -53,14 +54,16 @@ function update() {
       if (!block.poisoned && isTouching(player, block)) {
           score += 1;
       }
-      if (block.y + block.size >= canvas.height && !block.poisoned) {
+      if (block.y + block.size >= canvas.height && !block.poisoned && !isTouching(player, block)) {
         misses ++;
       }
     }
 
-    frames += 1;
-    if (frames % 120 === 0) {
-      spawnBlock(frames);
+    elapsed += dt;
+    spawnTimer += dt;
+    if (spawnTimer >= 0.5) {
+      spawnBlock(elapsed);
+      spawnTimer -= 0.5;
     }
 
     blocks = blocks.filter((block) => block.y + block.size < canvas.height); // changed from block.y < canvas.height
@@ -75,11 +78,12 @@ function update() {
     if (keys["Enter"])
     {
       blocks = [];
-      frames = 0;
+      elapsed = 0;
       poisoned = false;
       score = 0;
       misses = 0;
       gameOver = false;
+      spawnTimer = 0;
     }
   }
 }
@@ -122,10 +126,14 @@ function draw() {
   }
 }
 
-function loop() {
-  update();
+let lastTime = 0;
+
+function loop(time) {
+  const dt = Math.min((time - lastTime) / 1000, 0.05);   // seconds since last frame
+  lastTime = time;
+  update(dt);
   draw();
   requestAnimationFrame(loop);
 }
 
-loop();
+requestAnimationFrame(loop);
